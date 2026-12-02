@@ -1,0 +1,11 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_test",
+  "product": {
+    "id": "prod_bundle_with_options",
+    "role": "BUNDLE",
+    "attributes": [{ "id": "cor" }],
+    "options": [{ "id": "opt_bundle_cor_preta", "attribute_id": "cor", "value": "PRETA" }],
+    "bundle_items": [{ "id": "cadeira", "product_id": "prod_cadeira", "quantity": 4 }]
+  }
+}

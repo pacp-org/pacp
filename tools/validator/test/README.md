@@ -76,6 +76,24 @@ Garantem que um arquivo `PRODUCT` avulso tem seus `rulesets`/`tables` validados 
 | `family_invalid_member_ids_desynced.json` | `FAMILY_MEMBER_MISMATCH` + `MISSING_FAMILY_PRODUCT` | CATALOG: FAMILY lista MODULE em `member_product_ids`, mas MODULE.`family_product_id` aponta para outra família (inexistente). |
 | `family_invalid_module_pointing_to_standalone.json` | `INVALID_FAMILY_TARGET` | CATALOG: MODULE.`family_product_id` aponta para um produto que existe mas tem `role=STANDALONE`. |
 
+## Fixtures: conjunto (`role="BUNDLE"`)
+
+| Arquivo | Código esperado | Notas |
+|---|---|---|
+| `bundle_invalid_missing_items.json` | `[SCHEMA]` | PRODUCT `role=BUNDLE` sem `bundle_items`. |
+| `bundle_invalid_with_options.json` | `[SCHEMA]` (maxItems) | PRODUCT `role=BUNDLE` com `attributes`/`options` não vazios. |
+| `bundle_invalid_standalone_with_items.json` | `[SCHEMA]` | PRODUCT `STANDALONE` (sem `role`) com `bundle_items`. |
+| `bundle_invalid_zero_quantity.json` | `[SCHEMA]` (exclusiveMinimum) | PRODUCT `role=BUNDLE` com item `quantity: 0`. |
+| `bundle_invalid_duplicate_item_id.json` | `DUPLICATE_BUNDLE_ITEM_ID` | PRODUCT `role=BUNDLE` com dois itens `id="poltrona"` (checagem auto-contida, roda sem catálogo). |
+| `bundle_invalid_missing_item.json` | `MISSING_BUNDLE_ITEM` | CATALOG: item aponta para `product_id` que não existe no catálogo. |
+| `bundle_invalid_blank_item.json` | `MISSING_BUNDLE_ITEM` | CATALOG: item com `product_id: " "` (o `minLength 1` do schema aceita só espaço). |
+| `bundle_invalid_item_role.json` | `INVALID_BUNDLE_ITEM_ROLE` | CATALOG: item aponta para produto `role=FAMILY`. |
+| `bundle_invalid_unknown_option.json` | `UNKNOWN_BUNDLE_OPTION` | CATALOG: `option_ids` com option que não existe em `options[]` da peça. |
+| `bundle_invalid_conflicting_options.json` | `CONFLICTING_BUNDLE_OPTIONS` | CATALOG: item fixa duas options do mesmo atributo `cor`. |
+| `bundle_invalid_unsupported_item.json` | `UNSUPPORTED_BUNDLE_ITEM` | CATALOG: peça com `sales_unit` (context completo para isolar o código). |
+
+O caso positivo (conjunto válido) é o exemplo oficial `spec/latest/examples/bundle_conjunto.json`.
+
 ## Fixtures: mídia e conteúdo do produto
 
 | Arquivo | Código esperado | Notas |
@@ -119,3 +137,12 @@ Os fixtures CATALOG que precisam carregar produtos via `product_refs` usam arqui
 | `prod_family_standalone_target.json` | `family_invalid_module_pointing_to_standalone.json` |
 | `prod_family_module_to_standalone.json` | `family_invalid_module_pointing_to_standalone.json` |
 | `prod_ref_bad_lookup.json` | `catalog_ref_product_invalid_rule.json` |
+| `prod_bundle_piece_chair.json` | `bundle_invalid_missing_item.json`, `bundle_invalid_blank_item.json`, `bundle_invalid_unknown_option.json`, `bundle_invalid_conflicting_options.json` |
+| `prod_bundle_piece_family.json` | `bundle_invalid_item_role.json` |
+| `prod_bundle_piece_sales_unit.json` | `bundle_invalid_unsupported_item.json` |
+| `prod_bundle_missing_item.json` | `bundle_invalid_missing_item.json` |
+| `prod_bundle_blank_item.json` | `bundle_invalid_blank_item.json` |
+| `prod_bundle_family_item.json` | `bundle_invalid_item_role.json` |
+| `prod_bundle_unknown_option.json` | `bundle_invalid_unknown_option.json` |
+| `prod_bundle_conflicting_options.json` | `bundle_invalid_conflicting_options.json` |
+| `prod_bundle_sales_unit_item.json` | `bundle_invalid_unsupported_item.json` |

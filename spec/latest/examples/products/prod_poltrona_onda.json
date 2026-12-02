@@ -1,0 +1,14 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_conjunto",
+  "product": {
+    "id": "prod_poltrona_onda",
+    "name": "Poltrona ONDA",
+    "sku": "POLTONDA0080",
+    "manufacturer": "HIGOLD",
+    "brand": "HIGOLD",
+    "category": [["Móveis", "Área Externa", "Poltrona"]],
+    "base_price": 46967.25,
+    "options": []
+  }
+}

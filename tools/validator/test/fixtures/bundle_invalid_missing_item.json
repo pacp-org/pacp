@@ -1,0 +1,9 @@
+{
+  "document_type": "CATALOG",
+  "catalog": { "id": "cat_bundle_test" },
+  "rulesets": [{ "id": "rs_base", "target": "BASE", "rules": [] }],
+  "product_refs": [
+    { "id": "prod_bundle_piece_chair", "path": "products/prod_bundle_piece_chair.json" },
+    { "id": "prod_bundle_missing_item", "path": "products/prod_bundle_missing_item.json" }
+  ]
+}

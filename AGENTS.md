@@ -85,6 +85,8 @@ Coisas que LLMs erram com frequência. Memorize.
 
 9. **Faixa de preço sugerido é informativa.** `suggested_min_price`/`suggested_max_price` (≥ 0, opcionais, valor fixo por produto, não permitidos em `FAMILY`) NÃO entram nos rulesets nem mudam `total`; o engine só devolve `suggested_range: { min?, max?, status: BELOW|WITHIN|ABOVE }` comparando o `total` final (limites inclusivos). Não modele desconto/markup com eles. Ver spec §4.11.
 
+10. **Conjunto ≠ família.** `role="BUNDLE"` é um conjunto **fechado** de produtos que também existem sozinhos (todas as peças vêm, com `quantity`): ex. 2 poltronas + sofá + mesa de centro. As peças ficam em `bundle_items[]` (`id` único no conjunto, `product_id` de uma peça `STANDALONE`/`MODULE`, `quantity` > 0, `option_ids` fixados opcionais). O conjunto não tem `attributes`/`options` (use `options: []`), nem `supplied_materials`/`sales_unit`/`lot_policy`; `base_price` é opcional (preço fechado), senão o preço parte da soma das peças. Desconto sobre a soma = `DISCOUNT` com `rate` no ruleset do conjunto. Se o cliente **escolhe** as peças, é `FAMILY`/`MODULE`, não `BUNDLE`. Ver spec §4.12/§5.6 e exemplo `bundle_conjunto.json`.
+
 ## Receitas comuns
 
 ### Sofá com tecido fornecido pelo cliente
@@ -231,6 +233,12 @@ if (!result.valid) {
 | `MISSING_FAMILY_PRODUCT` | MODULE com `family_product_id` apontando para ID inexistente | Declare o produto FAMILY ou corrija a referência |
 | `INVALID_FAMILY_TARGET` | MODULE.`family_product_id` aponta para produto que existe mas com role ≠ FAMILY | O alvo precisa ter `role="FAMILY"` |
 | `FAMILY_MEMBER_MISMATCH` | FAMILY.`member_product_ids` lista um módulo que aponta para outra família | Sincronize os dois lados |
+| `MISSING_BUNDLE_ITEM` | `bundle_items[].product_id` aponta para produto inexistente no catálogo | Declare a peça em `product_refs` ou corrija o ID |
+| `INVALID_BUNDLE_ITEM_ROLE` | Peça do conjunto é `FAMILY` ou `BUNDLE` | A peça precisa ser `STANDALONE` ou `MODULE` (conjunto tem profundidade 1) |
+| `DUPLICATE_BUNDLE_ITEM_ID` | Dois itens do mesmo conjunto com o mesmo `id` | Dê um `id` distinto a cada item (a mesma peça pode repetir com ids diferentes) |
+| `UNKNOWN_BUNDLE_OPTION` | `bundle_items[].option_ids` tem option que não existe em `options[]` da peça | Use um `option.id` da própria peça |
+| `CONFLICTING_BUNDLE_OPTIONS` | Item fixa duas options do mesmo `attribute_id` | Fixe no máximo uma option por atributo |
+| `UNSUPPORTED_BUNDLE_ITEM` | Peça do conjunto tem `sales_unit` ou `lot_policy.required=true` | Não suportado na 3.10: tire a peça do conjunto |
 | `INVALID_SUGGESTED_RANGE` | `suggested_min_price` maior que `suggested_max_price` | Ajuste para min <= max (min == max é válido) |
 | `INVALID_SUGGESTED_RANGE_ON_FAMILY` | FAMILY declara `suggested_min_price`/`suggested_max_price` (o schema não pega; só o validador) | Remova da FAMILY e declare nos MODULEs |
 | `UNIT_SALES_UNIT_MISMATCH` | `product.unit` ≠ `sales_unit.requested_unit` | Sincronize |
@@ -251,7 +259,7 @@ if (!result.valid) {
 
 - **Spec normativa**: [`spec/latest/pacp.md`](spec/latest/pacp.md) — autoridade final.
 - **JSON Schema**: [`spec/latest/pacp.schema.json`](spec/latest/pacp.schema.json) — forma estrutural.
-- **Exemplos oficiais**: [`spec/latest/examples/`](spec/latest/examples/) — 9 manifestos + N produtos cobrindo casos representativos. Bom para few-shot.
+- **Exemplos oficiais**: [`spec/latest/examples/`](spec/latest/examples/) — 13 manifestos + N produtos cobrindo casos representativos. Bom para few-shot.
 - **Profiles**: [`spec/latest/profiles/`](spec/latest/profiles/) — campos `x-*` padronizados por vertical (`moveis`, `iluminacao`, `pisos-revestimentos`, `fiscal-br`).
 - **Tipos TypeScript**: [`packages/pacp/src/types.ts`](packages/pacp/src/types.ts) — JSDoc em cada interface.
 - **Guias humanos**: [`docs/integration-guide.md`](docs/integration-guide.md), [`docs/import-guidelines.md`](docs/import-guidelines.md), [`docs/pricing-engine.md`](docs/pricing-engine.md).
@@ -273,4 +281,6 @@ Quando consumir um catálogo para precificar:
 
 Output do engine inclui: `total`, `subtotal`, `supplied_quantities[]` (uma entrada por material com fonte = CUSTOMER) e `suggested_range` (só quando o produto declara `suggested_min_price`/`suggested_max_price`).
 
-Detalhes: spec §5.2.
+Para `role="BUNDLE"`: cada peça roda o pipeline acima com `option_ids` fixados ∪ `item_selections[item.id]`; `items_total = Σ quantity × total da peça`; o conjunto parte de `base_price` (se houver) ou `items_total`, aplica os próprios rulesets e rateia o `total` entre os itens (`allocated_total`, resíduo no maior item). Output extra: `items_total`, `savings`, `bundle_items[]`.
+
+Detalhes: spec §5.2 e §5.6.

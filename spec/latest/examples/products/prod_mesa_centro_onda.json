@@ -1,0 +1,14 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_conjunto",
+  "product": {
+    "id": "prod_mesa_centro_onda",
+    "name": "Mesa de centro ONDA",
+    "sku": "MESAONDA0082",
+    "manufacturer": "HIGOLD",
+    "brand": "HIGOLD",
+    "category": [["Móveis", "Área Externa", "Mesa de centro"]],
+    "base_price": 34947.32,
+    "options": []
+  }
+}

@@ -200,7 +200,7 @@ Em PACP, `product.attribute_values` PODE ser usado para declarar valores fixos d
 | Fato | Tipo | Operadores |
 |---|---|---|
 | `supplied_materials.<id>.source` | enum (`FACTORY`/`CUSTOMER`) | `EQ`, `NEQ`, `IN`, `NOT_IN` |
-| `supplied_materials.<id>.quantity` | number | `EQ`, `NEQ`, `LT`, `LTE`, `GT`, `GTE`, `BETWEEN` |
+| `supplied_materials.<id>.quantity` | number | `EQ`, `NEQ`, `LT`, `LTE`, `GT`, `GTE` |
 | `supplied_materials.any.source` | enum | `EQ` (verdadeiro se PELO MENOS UM material tem essa fonte) |
 | `supplied_materials.all.source` | enum | `EQ` (verdadeiro se TODOS têm essa fonte) |
 
@@ -208,19 +208,23 @@ Em PACP, `product.attribute_values` PODE ser usado para declarar valores fixos d
 
 Produtos PACP suportam uma hierarquia de profundidade 1 entre um produto agrupador (família) e seus produtos vendáveis (módulos). É opcional e aditiva: catálogos pré-3.6 continuam válidos sem qualquer mudança.
 
-Campo controlador: `product.role` ∈ `{"STANDALONE", "FAMILY", "MODULE"}`. Ausência ≡ `"STANDALONE"`.
+Campo controlador: `product.role` ∈ `{"STANDALONE", "FAMILY", "MODULE", "BUNDLE"}`. Ausência ≡ `"STANDALONE"`.
 
 - **`STANDALONE`** (default implícito): produto vendido independentemente. Comportamento PACP histórico — sem nenhum dos campos novos de hierarquia.
 - **`FAMILY`**: agrupador conceitual. NÃO tem `base_price` nem `family_product_id`. PODE listar seus módulos em `member_product_ids` (recomendado em emissão por materializer/exporter para evitar scan do consumidor).
 - **`MODULE`**: componente vendável vinculado a uma FAMILY via `family_product_id` (**obrigatório**). Tem `base_price` próprio. Pode marcar `standalone_sellable: false` para indicar que só faz sentido vendido como parte da composição da família. Default `standalone_sellable: true`.
+- **`BUNDLE`** (desde 3.10): conjunto fechado de outros produtos do mesmo catálogo, cada um com quantidade, declarado em `bundle_items` (**obrigatório**). As peças continuam produtos independentes (`STANDALONE` ou `MODULE`) e podem ser vendidas sozinhas; o conjunto apenas as referencia. Ver §4.12 (estrutura) e §5.6 (precificação).
 
 **Regras estruturais (schema):**
 
-| role | `family_product_id` | `member_product_ids` | `standalone_sellable` | `base_price` |
-|---|---|---|---|---|
-| `STANDALONE` (ou ausente) | proibido | proibido | proibido | livre |
-| `FAMILY` | proibido | permitido | proibido | proibido |
-| `MODULE` | **obrigatório** | proibido | permitido | livre |
+| role | `family_product_id` | `member_product_ids` | `standalone_sellable` | `bundle_items` | `base_price` |
+|---|---|---|---|---|---|
+| `STANDALONE` (ou ausente) | proibido | proibido | proibido | proibido | livre |
+| `FAMILY` | proibido | permitido | proibido | proibido | proibido |
+| `MODULE` | **obrigatório** | proibido | permitido | proibido | livre |
+| `BUNDLE` | proibido | proibido | proibido | **obrigatório** | opcional (preço fechado) |
+
+`BUNDLE` tem regras estruturais adicionais, descritas na §4.12.
 
 **Regras cross-document (validador):**
 
@@ -230,7 +234,7 @@ Campo controlador: `product.role` ∈ `{"STANDALONE", "FAMILY", "MODULE"}`. Aus�
 
 **Convenção de uso (não-normativa):**
 
-Use a hierarquia quando o cliente compõe a unidade vendida a partir de módulos (caso típico: linhas modulares de sofá, kits de cozinha, racks). Não use para variantes de configuração — para isso, continue usando `attributes` + `options` no mesmo produto.
+Use a hierarquia quando o cliente compõe a unidade vendida a partir de módulos (caso típico: linhas modulares de sofá, kits de cozinha, racks). Não use para variantes de configuração — para isso, continue usando `attributes` + `options` no mesmo produto. Para um conjunto fechado de produtos vendido junto (todas as peças vêm, com quantidade), use `BUNDLE` (§4.12).
 
 Exemplo: `spec/latest/examples/family_hierarchy.json` demonstra uma FAMILY ADANA com 3 MODULEs (1B/1,40m, 2B/1,80m, 3B/2,20m — o último com `standalone_sellable: false`).
 
@@ -281,6 +285,58 @@ Regras normativas:
 
 Exemplo: `spec/latest/examples/products/prod_sofa.json` declara `suggested_min_price` e `suggested_max_price`.
 
+### 4.12 Conjuntos (`bundle_items`)
+
+Em PACP, um produto com `role="BUNDLE"` representa um **conjunto fechado** de outros produtos do mesmo catálogo, vendido como uma unidade (ex.: conjunto ONDA = 2 poltronas + sofá + mesa de centro; conjunto CALLA = 4 cadeiras + mesa de jantar). É aditivo: catálogos pré-3.10 continuam válidos sem mudança.
+
+**Estrutura:** `product.bundle_items` é um array (`minItems: 1`) de `bundle_item`:
+
+| Campo | Tipo | Regra |
+|---|---|---|
+| `id` | string, `minLength 1` | **obrigatório**, único dentro do conjunto. É o endereço do item para as escolhas abertas no orçamento (`item_selections`, §5.6) e para as linhas desdobradas |
+| `product_id` | string, `minLength 1` | **obrigatório**, `product.id` da peça no mesmo `CatalogDocument` |
+| `quantity` | number, `> 0` | **obrigatório**, unidades da peça por unidade do conjunto |
+| `option_ids` | array de string, `uniqueItems` | opcional. Opções da peça **fixadas** pelo conjunto (configuração travada). Atributo da peça sem opção fixada fica **aberto** para escolha no orçamento |
+| `label` | string | opcional, rótulo de exibição (ex.: `"Poltrona"`) |
+| `x-*` | — | extensões |
+
+```json
+"bundle_items": [
+  { "id": "poltrona", "product_id": "prod_poltrona_onda", "quantity": 2 },
+  { "id": "sofa", "product_id": "prod_sofa_onda", "quantity": 1, "option_ids": ["opt_sofa_onda_tecido_linho"] },
+  { "id": "mesa", "product_id": "prod_mesa_centro_onda", "quantity": 1 }
+]
+```
+
+O conjunto **referencia** as peças; não é dono delas. A mesma peça PODE estar em vários conjuntos, e PODE aparecer em dois itens do mesmo conjunto com configurações diferentes (ex.: 1 poltrona azul e 1 vermelha). O que distingue os itens é o `id`, não o `product_id`. Um conjunto de 1 item (ex.: 4 cadeiras, `quantity: 4`) é válido.
+
+**Regras estruturais (schema):**
+
+- `role="BUNDLE"` DEVE declarar `bundle_items`; os demais papéis NÃO PODEM declará-lo.
+- `BUNDLE` NÃO PODE declarar `family_product_id`, `member_product_ids`, `standalone_sellable`, `supplied_materials`, `sales_unit` nem `lot_policy`.
+- `BUNDLE` NÃO PODE ter `attributes` nem `options` não vazios: a configuração vive nas peças. `options: []` é aceito (o campo `options` é obrigatório em todo produto).
+- `BUNDLE` PODE declarar `base_price` (preço fechado do conjunto; ver §5.6, passo 4), `ruleset_ids` (ex.: `DISCOUNT` sobre a soma), `suggested_min_price`/`suggested_max_price` (§4.11) e todos os campos descritivos (§4.3), de mídia (§4.10) e de coleções (§4.7).
+
+**Regras cross-document (validador):**
+
+1. Cada `bundle_items[].product_id` DEVE existir como produto no mesmo `CatalogDocument`. Código: `MISSING_BUNDLE_ITEM`.
+2. A peça DEVE ter `role` `STANDALONE` (ou ausente) ou `MODULE`. Peça `FAMILY` ou `BUNDLE` é inválida: a hierarquia de conjunto tem profundidade 1 e FAMILY não tem preço. Código: `INVALID_BUNDLE_ITEM_ROLE`.
+3. `bundle_items[].id` DEVE ser único dentro do conjunto. Código: `DUPLICATE_BUNDLE_ITEM_ID` (checagem auto-contida, roda também em documento `PRODUCT` isolado).
+4. Cada `option_ids[]` do item DEVE existir em `options[]` da **peça** referenciada. Código: `UNKNOWN_BUNDLE_OPTION`.
+5. Um item NÃO PODE fixar duas opções do mesmo atributo (dois `option_ids` cujas options têm o mesmo `attribute_id`). Código: `CONFLICTING_BUNDLE_OPTIONS`.
+6. A peça NÃO PODE declarar `sales_unit` nem `lot_policy.required=true`; esse caso não é suportado nesta versão (falta definir como a quantidade solicitada se propaga para a peça). Código: `UNSUPPORTED_BUNDLE_ITEM`.
+
+Uma combinação fixada que cai em `DENY` ou `REQUIRES` da peça NÃO é erro de validação: é bloqueio em tempo de cálculo (§5.6, passo 2), porque depende das escolhas abertas.
+
+**Convenção de uso (não-normativa):**
+
+- **Conjunto ≠ família.** Use `BUNDLE` quando a fábrica vende um conjunto fechado de produtos que também existem sozinhos (todas as peças vêm, em quantidade definida). Para uma linha modular em que o cliente **escolhe** as peças, continue usando `FAMILY`/`MODULE` (§4.9). Para variantes de um mesmo produto, use `attributes`/`options`.
+- Quem desdobra o conjunto em linhas (orçamento, pedido, nota) usa uma linha por item, com quantidade `quantity × quantidade do conjunto` e o total rateado (`allocated_total`, §5.6). Dados fiscais e de produto (NCM, medidas, código) saem da peça.
+- Exportadores PODEM emitir as peças antes do conjunto em `product_refs` para facilitar a leitura em uma passada. Não é obrigatório: a resolução é por ID.
+- Fora de escopo nesta versão: conjunto dentro de conjunto; item opcional ou substituível ("troque a mesa por outra" é composição livre, terreno de `FAMILY`); peça com `sales_unit` ou lote obrigatório.
+
+Exemplo: `spec/latest/examples/bundle_conjunto.json` demonstra o conjunto ONDA (2 poltronas, sofá com tecido fixado e mesa de centro) com `DISCOUNT` de 10% sobre a soma das peças.
+
 ## 5. Precificação
 
 ### 5.1 Targets
@@ -310,6 +366,8 @@ A execução DEVE seguir esta ordem:
 13. Sinalização da faixa de preço sugerido: quando o produto declara `suggested_min_price` e/ou `suggested_max_price`, o resultado DEVE incluir `suggested_range` (`min?`, `max?`, `status` ∈ `BELOW`/`WITHIN`/`ABOVE`) comparando o `total` final com a faixa, conforme §4.11. Este passo é somente leitura: NÃO altera `total` nem `subtotal`.
 
 Se qualquer constraint bloquear a entrada, o motor DEVE interromper o cálculo e retornar bloqueio determinístico.
+
+Para `role="BUNDLE"`, o cálculo segue a §5.6, que reutiliza este pipeline em cada peça e no próprio conjunto.
 
 ### 5.5 Cálculo normativo de quantidade mínima vendável
 
@@ -345,6 +403,60 @@ Em PACP, motores NÃO DEVE usar `FLOOR` ou arredondamento comercial para este c�
 - `when` ausente DEVE ser tratado como sempre verdadeiro.
 - `context.price_list_id` ausente DEVE usar `catalog.default_price_list_id`, se definido.
 
+### 5.6 Precificação de BUNDLE
+
+Esta seção é normativa para produtos com `role="BUNDLE"` (§4.12).
+
+**Entrada:** além do `context` (o mesmo de qualquer produto), o motor recebe `item_selections`, um mapa `{ <bundle_item.id>: [option_id, ...] }` com as escolhas **abertas** de cada item. `item_selections` é opcional; item ausente no mapa não tem escolha aberta.
+
+**Ordem normativa:**
+
+1. **Seleção de cada item:** `selection_i = item.option_ids ∪ item_selections[item.id]`.
+   - Uma escolha aberta para um atributo já fixado pelo conjunto (option de `item_selections[item.id]` com o mesmo `attribute_id` de uma option em `item.option_ids`) DEVE bloquear com `BUNDLE_OPTION_PINNED`.
+   - Uma chave de `item_selections` que não é `id` de nenhum item do conjunto DEVE bloquear com `UNKNOWN_BUNDLE_ITEM_SELECTION`.
+2. **Preço de cada peça:** o motor DEVE rodar o pipeline normativo (§5.2) para a peça com `selection_i` e o mesmo `context`, obtendo `unit_i` = `total` da peça (incluindo constraints, dependencies e rulesets da própria peça). Se **qualquer** peça bloquear, o conjunto DEVE bloquear, e o resultado DEVE informar o `bundle_item.id` e o motivo do bloqueio da peça.
+3. **Soma das peças:** `items_total = Σ quantity_i × unit_i`.
+4. **Preço inicial do conjunto:** `base_price` do conjunto, se declarado (preço fechado); senão `items_total`.
+5. **Rulesets do conjunto:** a partir do preço inicial, aplicar os rulesets do conjunto (`ruleset_ids`) na ordem `BASE → SUBTOTAL → TOTAL` e o pós-processamento, como nos passos 7 a 12 da §5.2. O fato `bundle.items_total` (number; operadores `EQ`, `NEQ`, `LT`, `LTE`, `GT`, `GTE`) DEVE estar disponível nas condições (`when`). Dentro dos rulesets do conjunto, toda referência a `product.base_price` (ex.: `TAX` com `base="BASE_PRICE"`, §6) DEVE usar o **preço inicial** do passo 4, que é `base_price` quando declarado e `items_total` quando não. Um desconto sobre a soma é `{ "operation": "DISCOUNT", "rate": 10 }`.
+6. **Faixa sugerida:** igual ao passo 13 da §5.2, comparando o `total` do conjunto com `suggested_min_price`/`suggested_max_price` do conjunto.
+7. **Rateio por item** (normativo, determinístico). Serve a quem desdobra o conjunto em linhas:
+   - `factor = total / items_total`. Se `items_total = 0` e `total ≠ 0`, o motor DEVE bloquear com `BUNDLE_ALLOCATION_UNDEFINED`. Se ambos forem `0`, todo `allocated_total_i` é `0`.
+   - `allocated_total_i = round_half_up(quantity_i × unit_i × factor, 2)`.
+   - O resíduo `total − Σ allocated_total_i` DEVE ser somado ao item de **maior** `allocated_total_i`; em empate, ao primeiro na ordem de `bundle_items`. Assim `Σ allocated_total_i = total` exatamente.
+   - `allocated_unit_price_i = allocated_total_i / quantity_i`, sem arredondamento.
+   - Quem desdobra o conjunto em linhas DEVE usar `allocated_total_i` como total da linha (e não `allocated_unit_price_i × quantidade`, que pode divergir por arredondamento).
+
+O rateio assume `total` com no máximo 2 casas decimais. Recomenda-se que o conjunto aplique `ROUND` com `precision: 2` no `TOTAL` (como no exemplo oficial); sem isso, o resíduo pode ter mais de 2 casas e é somado como está. Esta versão não normatiza o modo de arredondamento do `ROUND` (§6) nem a aritmética: valores que caem em empate de meio centavo podem divergir entre motores (decimal exato × IEEE-754). Os valores do exemplo abaixo foram escolhidos fora de empate e dão o mesmo resultado nas duas aritméticas.
+
+**Resultado** (acréscimo ao resultado comum de §5.2: `total`, `subtotal`, `suggested_range` quando aplicável):
+
+- `items_total` (number): soma das peças (passo 3).
+- `savings` (number): `items_total − total`. PODE ser negativo (conjunto mais caro que a soma das peças).
+- `bundle_items` (array, na ordem de `product.bundle_items`): por item, `id`, `product_id`, `quantity`, `selected_option_ids` (`selection_i`), `unit_price` (`unit_i`), `allocated_total` e `allocated_unit_price`. O resultado completo do cálculo da peça (regras aplicadas, etc.) PODE ser incluído no item para rastreio.
+
+Exemplo (conjunto ONDA de `spec/latest/examples/bundle_conjunto.json`, sem escolhas abertas):
+
+```json
+{
+  "total": 188006.73,
+  "items_total": 208896.37,
+  "savings": 20889.64,
+  "bundle_items": [
+    { "id": "poltrona", "product_id": "prod_poltrona_onda", "quantity": 2,
+      "selected_option_ids": [], "unit_price": 46967.25,
+      "allocated_total": 84541.05, "allocated_unit_price": 42270.525 },
+    { "id": "sofa", "product_id": "prod_sofa_onda", "quantity": 1,
+      "selected_option_ids": ["opt_sofa_onda_tecido_linho"], "unit_price": 80014.55,
+      "allocated_total": 72013.09, "allocated_unit_price": 72013.09 },
+    { "id": "mesa", "product_id": "prod_mesa_centro_onda", "quantity": 1,
+      "selected_option_ids": [], "unit_price": 34947.32,
+      "allocated_total": 31452.59, "allocated_unit_price": 31452.59 }
+  ]
+}
+```
+
+`items_total = 2 × 46967,25 + 80014,55 + 34947,32 = 208896,37`; `DISCOUNT rate 10` → `188006,733`; `ROUND 2` → `188006,73`. Com `factor = 188006,73 / 208896,37`, os itens rateados somam `84541,05 + 72013,09 + 31452,59 = 188006,73` (resíduo 0).
+
 ## 6. Operações do engine
 
 As operações abaixo são normativas:
@@ -359,7 +471,7 @@ As operações abaixo são normativas:
 - `ROUND`: arredonda para precisão configurada.
 - `CAP`: aplica teto máximo.
 - `FLOOR`: aplica piso mínimo.
-- `TAX`: soma percentual (`rate`) sobre uma base de incidência (`base`). `base="CURRENT"` (default) incide sobre o valor corrente na cadeia (mesmo comportamento acumulativo de `PERCENT_OF`); `base="BASE_PRICE"` incide sobre `product.base_price`, independente do valor já acumulado por regras anteriores. Fórmula: `result = current + (base_incidente * rate / 100)`, onde `base_incidente` é o valor corrente (`CURRENT`) ou `product.base_price` (`BASE_PRICE`).
+- `TAX`: soma percentual (`rate`) sobre uma base de incidência (`base`). `base="CURRENT"` (default) incide sobre o valor corrente na cadeia (mesmo comportamento acumulativo de `PERCENT_OF`); `base="BASE_PRICE"` incide sobre `product.base_price`, independente do valor já acumulado por regras anteriores. Fórmula: `result = current + (base_incidente * rate / 100)`, onde `base_incidente` é o valor corrente (`CURRENT`) ou `product.base_price` (`BASE_PRICE`). Em um `BUNDLE`, `BASE_PRICE` é o preço inicial do conjunto (§5.6, passo 4).
 - `DISCOUNT`: subtrai um desconto do valor corrente. `value` (R$ fixo) OU `rate` (percentual do valor corrente) — exatamente um. `result = current - value` ou `result = current - (current * rate / 100)`. DISCOUNT PODE produzir valor negativo; não há piso automático — usar `FLOOR` se necessário.
 
 Erros normativos:
@@ -497,6 +609,7 @@ Os exemplos oficiais desta versão são:
 - `spec/latest/examples/family_hierarchy.json` — hierarquia família/módulo.
 - `spec/latest/examples/tax_operation.json` — operação `TAX` (`base` `CURRENT`/`BASE_PRICE`).
 - `spec/latest/examples/discount_operation.json` — operação `DISCOUNT` (`value`/`rate`).
+- `spec/latest/examples/bundle_conjunto.json` — conjunto de produtos (`role="BUNDLE"`) com opção fixada, item com `quantity: 2` e `DISCOUNT` sobre a soma.
 
 Cada manifesto acima referencia seus produtos em subpastas `products/`, com um arquivo JSON por produto.
 
@@ -525,6 +638,10 @@ Cada manifesto acima referencia seus produtos em subpastas `products/`, com um a
 - `supplied_material`: insumo declarado em `product.supplied_materials[]` (ex.: tecido, couro), com quantidade necessária e regra de quem fornece.
 - `source` (em supplied_material): valor `FACTORY` (fábrica fornece) ou `CUSTOMER` (cliente fornece) resolvido pelo engine no orçamento.
 - `suggested_range`: sinalização informativa no output do orçamento (`min?`, `max?`, `status`) com a posição do `total` final em relação à faixa `suggested_min_price`/`suggested_max_price` do produto; omitido quando o produto não declara a faixa. Ver §4.11.
+- `BUNDLE` (conjunto): produto vendável composto por uma lista fixa de outros produtos do mesmo catálogo, cada um com quantidade. Ver §4.12.
+- `bundle_item` (item de conjunto): entrada de `product.bundle_items[]` com `id`, `product_id` da peça, `quantity` e `option_ids` fixados.
+- `item_selections`: entrada do motor para um `BUNDLE` com as escolhas abertas por item (`{ <bundle_item.id>: [option_id, ...] }`). Ver §5.6.
+- rateio (`allocated_total`): distribuição determinística do `total` do conjunto entre os itens, proporcional a `quantity × unit_price`, com o resíduo de arredondamento no maior item. Ver §5.6, passo 7.
 - `supplied_quantities`: lista no output do orçamento com os materiais que a fonte resolveu como `CUSTOMER`, indicando quantidade que o cliente precisa fornecer.
 - `x-fabric_requirements`: subgrupo de `requirements` padronizado pelo profile `moveis` para descrever requisitos de tecido (gramatura, largura, composição, abrasão, inflamabilidade).
 
@@ -547,6 +664,8 @@ Um arquivo é PACP compliant quando:
 - [ ] Quando `catalog.internal_notes` está presente, consumidores que geram catálogos públicos omitem o campo na saída.
 - [ ] Quando `supplied_materials` é declarado, cada item segue regras da seção 4.8: `quantity` válido, `sourcing_attribute_id` (se presente) aponta para attribute existente e implica `source_when` com cobertura de todos os `option.value` do attribute.
 - [ ] Quando `supplied_materials` é declarado, `base_price` representa o produto sem os materiais listados (custo via `factory_cost` por material).
+- [ ] Quando declara `role="BUNDLE"`, cada item de `bundle_items` aponta para uma peça `STANDALONE`/`MODULE` existente no catálogo, com `id` único no conjunto, `option_ids` existentes na peça e no máximo uma opção por atributo (§4.12).
+- [ ] Motores conformantes implementam a precificação de `BUNDLE` da §5.6, incluindo os bloqueios (`BUNDLE_OPTION_PINNED`, `UNKNOWN_BUNDLE_ITEM_SELECTION`, `BUNDLE_ALLOCATION_UNDEFINED`, bloqueio de peça) e o rateio determinístico por item.
 - [ ] Permite e preserva extensões `x-*`.
 - [ ] Quando declara `profiles`, usa IDs válidos de profiles oficiais ou customizados.
 - [ ] Valida contra `spec/latest/pacp.schema.json`.

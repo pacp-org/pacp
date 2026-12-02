@@ -1,0 +1,27 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_conjunto",
+  "product": {
+    "id": "prod_conjunto_onda",
+    "name": "Conjunto ONDA (2 poltronas + sofá + mesa de centro)",
+    "sku": "CONJONDA",
+    "manufacturer": "HIGOLD",
+    "brand": "HIGOLD",
+    "description": "Conjunto fechado da linha ONDA com 10% de desconto sobre a soma das peças. Sofá em linho.",
+    "category": [["Móveis", "Área Externa", "Conjunto"]],
+    "role": "BUNDLE",
+    "options": [],
+    "bundle_items": [
+      { "id": "poltrona", "product_id": "prod_poltrona_onda", "quantity": 2, "label": "Poltrona" },
+      {
+        "id": "sofa",
+        "product_id": "prod_sofa_onda",
+        "quantity": 1,
+        "label": "Sofá",
+        "option_ids": ["opt_sofa_onda_tecido_linho"]
+      },
+      { "id": "mesa", "product_id": "prod_mesa_centro_onda", "quantity": 1, "label": "Mesa de centro" }
+    ],
+    "ruleset_ids": ["rs_conjunto_total"]
+  }
+}

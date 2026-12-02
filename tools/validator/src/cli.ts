@@ -157,6 +157,12 @@ function checkBrokenReferences(
   for (const [key, value] of Object.entries(obj)) {
     const pointerPath = `${currentPath}/${key}` || `/${key}`;
 
+    // bundle_items tem checagem propria (checkBundleItems), com codigos
+    // especificos (MISSING_BUNDLE_ITEM, UNKNOWN_BUNDLE_OPTION) e escopo por peca.
+    if (key === "bundle_items") {
+      continue;
+    }
+
     if (key in singularRef && typeof value === "string") {
       const bucket = singularRef[key];
       if (!ids[bucket].has(value)) {
@@ -794,6 +800,138 @@ function checkFamilyHierarchy(
   }
 }
 
+/**
+ * Checagem auto-contida de um conjunto (role=BUNDLE): ids de item unicos.
+ * Roda tanto para documento PRODUCT isolado quanto para produtos de CATALOG.
+ */
+function checkBundleItemIds(
+  product: Record<string, unknown>,
+  productPath: string,
+  issues: Issue[]
+): void {
+  const items = getArray<Record<string, unknown>>(product.bundle_items);
+  const productId = typeof product.id === "string" ? product.id : "unknown_product";
+  const seen = new Set<string>();
+  for (let j = 0; j < items.length; j += 1) {
+    const itemId = isRecord(items[j]) ? items[j].id : undefined;
+    if (typeof itemId !== "string" || itemId.trim().length === 0) continue;
+    if (seen.has(itemId)) {
+      issues.push({
+        code: "DUPLICATE_BUNDLE_ITEM_ID",
+        path: `${productPath}/bundle_items[${j}]/id`,
+        message: `Conjunto "${productId}" tem mais de um item com id="${itemId}". Fix: cada bundle_items[].id DEVE ser unico dentro do conjunto (a mesma peca pode repetir com ids diferentes).`
+      });
+      continue;
+    }
+    seen.add(itemId);
+  }
+}
+
+/**
+ * Regras cross-document de conjunto (§4.12): cada bundle_items[] aponta para uma
+ * peca STANDALONE/MODULE existente, com option_ids validos e sem conflito de
+ * atributo, e sem sales_unit/lote obrigatorio (fora de escopo na 3.10).
+ */
+function checkBundleItems(
+  products: Record<string, unknown>[],
+  issues: Issue[]
+): void {
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const p of products) {
+    if (typeof p.id === "string" && !byId.has(p.id)) {
+      byId.set(p.id, p);
+    }
+  }
+
+  for (let i = 0; i < products.length; i += 1) {
+    const p = products[i];
+    if (p.role !== "BUNDLE") continue;
+    const productId = typeof p.id === "string" ? p.id : `index_${i}`;
+    const productPath = `/products[${i}]`;
+
+    checkBundleItemIds(p, productPath, issues);
+
+    const items = getArray<Record<string, unknown>>(p.bundle_items);
+    for (let j = 0; j < items.length; j += 1) {
+      const item = items[j];
+      if (!isRecord(item)) continue;
+      const itemPath = `${productPath}/bundle_items[${j}]`;
+      const itemId = typeof item.id === "string" ? item.id : `index_${j}`;
+      const pieceId = item.product_id;
+      if (typeof pieceId !== "string") {
+        // Schema ja cobre product_id ausente ou de outro tipo.
+        continue;
+      }
+
+      // minLength 1 do schema aceita " ": so espaco nunca e um product.id valido.
+      const piece = pieceId.trim().length === 0 ? undefined : byId.get(pieceId);
+      if (!piece) {
+        issues.push({
+          code: "MISSING_BUNDLE_ITEM",
+          path: `${itemPath}/product_id`,
+          message: `Conjunto "${productId}" item "${itemId}" referencia product_id="${pieceId}" que nao existe no catalogo. Fix: declare a peca no catalogo (product_refs) ou ajuste product_id.`
+        });
+        continue;
+      }
+
+      const pieceRole = typeof piece.role === "string" ? piece.role : "STANDALONE";
+      if (pieceRole === "FAMILY" || pieceRole === "BUNDLE") {
+        issues.push({
+          code: "INVALID_BUNDLE_ITEM_ROLE",
+          path: `${itemPath}/product_id`,
+          message: `Conjunto "${productId}" item "${itemId}" referencia "${pieceId}" com role="${pieceRole}". Fix: a peca de um conjunto DEVE ter role STANDALONE ou MODULE (conjunto tem profundidade 1 e FAMILY nao tem preco).`
+        });
+        continue;
+      }
+
+      const lotPolicy = isRecord(piece.lot_policy) ? piece.lot_policy : null;
+      if (piece.sales_unit !== undefined || lotPolicy?.required === true) {
+        const what = piece.sales_unit !== undefined ? "sales_unit" : "lot_policy.required=true";
+        issues.push({
+          code: "UNSUPPORTED_BUNDLE_ITEM",
+          path: `${itemPath}/product_id`,
+          message: `Conjunto "${productId}" item "${itemId}" referencia "${pieceId}", que declara ${what}. PACP 3.10 nao suporta peca com sales_unit ou lote obrigatorio dentro de conjunto. Fix: remova a peca do conjunto.`
+        });
+      }
+
+      const optionIds = getArray<unknown>(item.option_ids);
+      if (optionIds.length === 0) continue;
+      const pieceOptions = new Map<string, Record<string, unknown>>();
+      for (const opt of getArray<Record<string, unknown>>(piece.options)) {
+        if (isRecord(opt) && typeof opt.id === "string") {
+          pieceOptions.set(opt.id, opt);
+        }
+      }
+      const attributeSeen = new Map<string, string>();
+      for (let k = 0; k < optionIds.length; k += 1) {
+        const optionId = optionIds[k];
+        if (typeof optionId !== "string") continue;
+        const option = pieceOptions.get(optionId);
+        if (!option) {
+          issues.push({
+            code: "UNKNOWN_BUNDLE_OPTION",
+            path: `${itemPath}/option_ids[${k}]`,
+            message: `Conjunto "${productId}" item "${itemId}" fixa option_id="${optionId}", que nao existe em options[] da peca "${pieceId}". Fix: use um option.id da propria peca.`
+          });
+          continue;
+        }
+        const attributeId = option.attribute_id;
+        if (typeof attributeId !== "string") continue;
+        const previous = attributeSeen.get(attributeId);
+        if (previous !== undefined) {
+          issues.push({
+            code: "CONFLICTING_BUNDLE_OPTIONS",
+            path: `${itemPath}/option_ids[${k}]`,
+            message: `Conjunto "${productId}" item "${itemId}" fixa "${previous}" e "${optionId}" para o mesmo atributo "${attributeId}" da peca "${pieceId}". Fix: fixe no maximo uma opcao por atributo.`
+          });
+          continue;
+        }
+        attributeSeen.set(attributeId, optionId);
+      }
+    }
+  }
+}
+
 type LoadedRefs = {
   products: Record<string, unknown>[];
   /** Rulesets declarados dentro dos arquivos PRODUCT referenciados (mesclados no catalogo para validacao). */
@@ -996,6 +1134,7 @@ function validatePacp(filePath: string): number {
         checkSuppliedMaterials(p, `/products[${i}]`, pid, issues);
       }
       checkFamilyHierarchy(loadedProducts, issues);
+      checkBundleItems(loadedProducts, issues);
       for (let i = 0; i < loadedProducts.length; i += 1) {
         checkSuggestedPriceRange(loadedProducts[i], `/products[${i}]`, issues);
       }
@@ -1003,6 +1142,9 @@ function validatePacp(filePath: string): number {
       checkProductDocumentSemanticBasics(objectDoc, issues);
       if (isRecord(objectDoc.product)) {
         checkSuggestedPriceRange(objectDoc.product, "/product", issues);
+        // Referencias das pecas (product_id/option_ids) so sao resolvidas no
+        // CATALOG; aqui so o que e auto-contido no conjunto.
+        checkBundleItemIds(objectDoc.product, "/product", issues);
       }
       // Checks auto-contidos sobre os rulesets/tables do proprio documento.
       // Referencias (ruleset_ids/table_id) NAO sao verificadas aqui porque um

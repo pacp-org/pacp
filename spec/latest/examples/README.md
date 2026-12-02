@@ -17,6 +17,7 @@ Cada exemplo demonstra um aspecto especifico da spec. Todos os JSONs validam con
 | `family_hierarchy.json` | Hierarquia família/módulo: 1 FAMILY (Sofá ADANA) + 3 MODULEs com `standalone_sellable` true/false |
 | `tax_operation.json` | Operação `TAX`: `base="CURRENT"` (default, incide sobre o valor corrente no SUBTOTAL) e `base="BASE_PRICE"` (incide sobre `product.base_price` original no TOTAL, ignorando o ADD acumulado em BASE) |
 | `discount_operation.json` | Operação `DISCOUNT`: `value` (R$ fixo) e `rate` (% do valor corrente) abatendo o preço de venda no TOTAL |
+| `bundle_conjunto.json` | Conjunto de produtos (`role="BUNDLE"`): conjunto ONDA com 2 poltronas (`quantity: 2`), sofá com tecido fixado via `option_ids` e mesa de centro; `DISCOUNT` de 10% + `ROUND` no TOTAL do conjunto |
 
 ## Estrutura
 
@@ -33,6 +34,7 @@ examples/
 ├── family_hierarchy.json
 ├── tax_operation.json
 ├── discount_operation.json
+├── bundle_conjunto.json
 └── products/
     ├── prod_cadeira.json
     ├── prod_banner.json
@@ -48,6 +50,10 @@ examples/
     ├── prod_module_sofa_adana_1b_140.json
     ├── prod_module_sofa_adana_2b_180.json
     ├── prod_module_sofa_adana_3b_220.json
+    ├── prod_poltrona_onda.json
+    ├── prod_sofa_onda.json
+    ├── prod_mesa_centro_onda.json
+    ├── prod_conjunto_onda.json
     └── prod_luminaria.json
 ```
 

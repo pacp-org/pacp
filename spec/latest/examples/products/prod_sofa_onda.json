@@ -1,0 +1,18 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_conjunto",
+  "product": {
+    "id": "prod_sofa_onda",
+    "name": "Sofá ONDA",
+    "sku": "SOFAONDA0081",
+    "manufacturer": "HIGOLD",
+    "brand": "HIGOLD",
+    "category": [["Móveis", "Área Externa", "Sofá"]],
+    "base_price": 80014.55,
+    "attributes": [{ "id": "tecido" }],
+    "options": [
+      { "id": "opt_sofa_onda_tecido_linho", "attribute_id": "tecido", "value": "LINHO" },
+      { "id": "opt_sofa_onda_tecido_boucle", "attribute_id": "tecido", "value": "BOUCLE" }
+    ]
+  }
+}

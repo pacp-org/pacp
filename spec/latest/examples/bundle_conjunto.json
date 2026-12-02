@@ -1,0 +1,25 @@
+{
+  "document_type": "CATALOG",
+  "catalog": {
+    "id": "cat_bundle_conjunto",
+    "name": "Exemplo — Conjunto de produtos (Conjunto ONDA)",
+    "default_price_list_id": "pl_varejo",
+    "price_lists": [{ "id": "pl_varejo", "currency": "BRL", "label": "Varejo" }]
+  },
+  "rulesets": [
+    {
+      "id": "rs_conjunto_total",
+      "target": "TOTAL",
+      "rules": [
+        { "id": "rule_desconto_conjunto", "operation": "DISCOUNT", "rate": 10 },
+        { "id": "rule_arredonda_centavos", "operation": "ROUND", "precision": 2, "priority": -1 }
+      ]
+    }
+  ],
+  "product_refs": [
+    { "id": "prod_poltrona_onda", "path": "products/prod_poltrona_onda.json" },
+    { "id": "prod_sofa_onda", "path": "products/prod_sofa_onda.json" },
+    { "id": "prod_mesa_centro_onda", "path": "products/prod_mesa_centro_onda.json" },
+    { "id": "prod_conjunto_onda", "path": "products/prod_conjunto_onda.json" }
+  ]
+}

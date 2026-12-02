@@ -1,0 +1,13 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_test",
+  "product": {
+    "id": "prod_bundle_piece_chair",
+    "base_price": 100,
+    "attributes": [{ "id": "cor" }],
+    "options": [
+      { "id": "opt_bundle_chair_cor_preta", "attribute_id": "cor", "value": "PRETA" },
+      { "id": "opt_bundle_chair_cor_branca", "attribute_id": "cor", "value": "BRANCA" }
+    ]
+  }
+}

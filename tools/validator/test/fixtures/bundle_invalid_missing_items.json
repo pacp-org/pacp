@@ -1,0 +1,9 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_test",
+  "product": {
+    "id": "prod_bundle_sem_itens",
+    "role": "BUNDLE",
+    "options": []
+  }
+}

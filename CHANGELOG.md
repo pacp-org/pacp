@@ -2,6 +2,28 @@
 
 Todas as mudanças relevantes deste projeto serão registradas neste arquivo.
 
+## [3.10.0] - 2026-12-01
+
+**npm:** `@pacp/spec@3.10.0`
+**spec_version:** `3.10.0`
+
+### Added
+
+- **Conjunto de produtos** (`product.role="BUNDLE"` + `product.bundle_items`) — novo papel para um conjunto fechado de outros produtos do mesmo catálogo, cada um com quantidade (ex.: conjunto ONDA = 2 poltronas + sofá + mesa de centro). As peças continuam produtos independentes (`STANDALONE`/`MODULE`) e podem estar em vários conjuntos. Cada `bundle_item` tem `id` (único no conjunto), `product_id`, `quantity` (> 0), `option_ids` fixados (opcional; atributo sem opção fixada fica aberto) e `label`. Novo `$defs.bundle_item`. Ver spec §4.12.
+- **Regras condicionais no JSON Schema** — `BUNDLE` exige `bundle_items` e proíbe `attributes`/`options` não vazios, `family_product_id`, `member_product_ids`, `standalone_sellable`, `supplied_materials`, `sales_unit` e `lot_policy`; `STANDALONE`/`FAMILY`/`MODULE` proíbem `bundle_items`. `base_price` é opcional no conjunto (preço fechado).
+- **Precificação de BUNDLE** (spec §5.6, normativa) — entrada `item_selections` (escolhas abertas por item); cada peça roda o pipeline §5.2; `items_total = Σ quantity × total da peça`; o conjunto parte de `base_price` ou `items_total` e aplica os próprios rulesets (fato `bundle.items_total` disponível); rateio determinístico do `total` por item (`allocated_total`, resíduo no maior item, desempate pela ordem). Bloqueios `BUNDLE_OPTION_PINNED`, `UNKNOWN_BUNDLE_ITEM_SELECTION`, `BUNDLE_ALLOCATION_UNDEFINED` e bloqueio de peça. Output extra: `items_total`, `savings`, `bundle_items[]`.
+- **Validador** — novos códigos `MISSING_BUNDLE_ITEM`, `INVALID_BUNDLE_ITEM_ROLE`, `DUPLICATE_BUNDLE_ITEM_ID`, `UNKNOWN_BUNDLE_OPTION`, `CONFLICTING_BUNDLE_OPTIONS` e `UNSUPPORTED_BUNDLE_ITEM`, com fixtures em `tools/validator/test/fixtures/bundle_*.json`.
+- **Tipos TypeScript** — `ProductRole` inclui `BUNDLE`; novos `BundleItem`, `BundleItemSelections` e `BundleItemResult`; `Product.bundle_items?`.
+- **Exemplo oficial** `spec/latest/examples/bundle_conjunto.json` (conjunto ONDA com `DISCOUNT` de 10% sobre a soma).
+
+### Fixed
+
+- `spec/latest.json` estava em `3.8.0` apesar da 3.9.0 publicada; agora aponta para `3.10.0`.
+
+### Compatibilidade
+
+Mudança aditiva: todo documento 3.9 continua válido.
+
 ## [3.9.0] - 2026-11-04
 
 **npm:** `@pacp/spec@3.9.0`

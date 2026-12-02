@@ -565,6 +565,7 @@ npm run validate:examples
 4. **Semântica de operações** — `ADD` sem `value`, `LOOKUP` sem `table_id`, etc.
 5. **Lote e unidade** — lote obrigatório sem `context.lot_id`, unidade incompatível.
 6. **Extension profiles** — quando `profiles` está declarado, valida campos `x-*` contra o schema do profile.
+7. **Hierarquia e conjuntos** — família/módulo (`MISSING_FAMILY_PRODUCT`, `INVALID_FAMILY_TARGET`, ...) e conjunto (`MISSING_BUNDLE_ITEM`, `INVALID_BUNDLE_ITEM_ROLE`, `DUPLICATE_BUNDLE_ITEM_ID`, `UNKNOWN_BUNDLE_OPTION`, `CONFLICTING_BUNDLE_OPTIONS`, `UNSUPPORTED_BUNDLE_ITEM`).
 
 ---
 
@@ -709,3 +710,28 @@ O PDV exibe ao vendedor: "Fornecer 15 m² de tecido, gramatura ≥ 380 g/m², la
 - `supplied_materials.<id>.quantity` (numeric ops)
 - `supplied_materials.any.source == "CUSTOMER"` (ao menos um)
 - `supplied_materials.all.source == "CUSTOMER"` (todos)
+
+## Conjuntos de produtos (`role="BUNDLE"`)
+
+Use `BUNDLE` quando a fábrica vende um **conjunto fechado** de peças que também existem sozinhas no catálogo (ex.: conjunto ONDA = 2 poltronas + sofá + mesa de centro). Conjunto ≠ família: na família (`FAMILY`/`MODULE`) o cliente **escolhe** os módulos; no conjunto todas as peças vêm, com quantidade definida.
+
+```json
+{
+  "id": "prod_conjunto_onda",
+  "role": "BUNDLE",
+  "options": [],
+  "bundle_items": [
+    { "id": "poltrona", "product_id": "prod_poltrona_onda", "quantity": 2 },
+    { "id": "sofa", "product_id": "prod_sofa_onda", "quantity": 1, "option_ids": ["opt_sofa_onda_tecido_linho"] },
+    { "id": "mesa", "product_id": "prod_mesa_centro_onda", "quantity": 1 }
+  ],
+  "ruleset_ids": ["rs_conjunto_total"]
+}
+```
+
+- As peças são produtos completos (código, medidas, NCM, preço). O conjunto só as referencia, então a mesma peça pode estar em vários conjuntos.
+- `option_ids` fixa a configuração da peça no conjunto. Atributo sem opção fixada fica aberto: o orçamento envia a escolha em `item_selections` (`{ "poltrona": ["opt_..."] }`).
+- O preço parte da soma das peças (`items_total`) ou do `base_price` do conjunto (preço fechado), e os rulesets do conjunto aplicam por cima (ex.: `DISCOUNT` `rate: 10`).
+- **Desdobrar em linhas** (orçamento, pedido, nota): uma linha por item, quantidade `quantity × quantidade do conjunto`, total da linha = `allocated_total` do resultado (rateio determinístico que soma exatamente o `total`). Dados fiscais vêm da peça.
+
+Exemplo completo: `spec/latest/examples/bundle_conjunto.json`. Detalhes normativos: spec §4.12 e §5.6.

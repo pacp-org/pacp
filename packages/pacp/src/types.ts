@@ -302,9 +302,58 @@ export interface SupplyOutputEntry {
  * - `MODULE`: componente vendável vinculado a uma FAMILY via `family_product_id` (obrigatório).
  *   Tem `base_price` próprio. Pode marcar `standalone_sellable=false` se só for vendido como parte da composição.
  *
- * Profundidade da hierarquia é 1 (FAMILY não pode ter `family_product_id`).
+ * - `BUNDLE`: conjunto fechado de outros produtos do catálogo (`STANDALONE` ou `MODULE`), cada um
+ *   com quantidade, declarado em `bundle_items` (obrigatório). Não declara `attributes`/`options`
+ *   (vazios), `supplied_materials`, `sales_unit` nem `lot_policy`. `base_price` opcional (preço fechado).
+ *   Ver spec §4.12 e §5.6.
+ *
+ * Profundidade da hierarquia é 1 (FAMILY não pode ter `family_product_id`; peça de conjunto não pode ser FAMILY nem BUNDLE).
  */
-export type ProductRole = "STANDALONE" | "FAMILY" | "MODULE";
+export type ProductRole = "STANDALONE" | "FAMILY" | "MODULE" | "BUNDLE";
+
+/**
+ * Item (peça) de um conjunto (`role="BUNDLE"`). Ver spec §4.12.
+ *
+ * A peça é um produto independente do mesmo catálogo; o conjunto apenas a referencia,
+ * então a mesma peça pode aparecer em vários conjuntos (ou duas vezes no mesmo conjunto,
+ * com `id` e configurações diferentes).
+ */
+export interface BundleItem {
+  /** ID estável do item, único dentro do conjunto. Endereça `item_selections` e as linhas desdobradas. */
+  id: string;
+  /** `product.id` da peça (`STANDALONE` ou `MODULE`) no mesmo catalog document. */
+  product_id: string;
+  /** Unidades da peça por unidade do conjunto (> 0). */
+  quantity: number;
+  /** Opções da peça fixadas pelo conjunto. Atributo sem opção fixada fica aberto para escolha no orçamento. */
+  option_ids?: string[];
+  /** Rótulo de exibição (ex.: "Poltrona"). */
+  label?: string;
+  [key: `x-${string}`]: unknown;
+}
+
+/**
+ * Escolhas abertas por item na entrada do motor para um `BUNDLE` (§5.6):
+ * `{ <bundle_item.id>: [option_id, ...] }`.
+ */
+export type BundleItemSelections = Record<string, string[]>;
+
+/** Linha do resultado de cálculo de um `BUNDLE`, por item (§5.6, passo 7). */
+export interface BundleItemResult {
+  id: string;
+  product_id: string;
+  quantity: number;
+  /** `option_ids` fixados ∪ escolhas abertas do item. */
+  selected_option_ids: string[];
+  /** `total` da peça pelo pipeline §5.2 com a seleção do item. */
+  unit_price: number;
+  /** Parcela do `total` do conjunto rateada para o item (2 casas; Σ = `total`). Total da linha desdobrada. */
+  allocated_total: number;
+  /** `allocated_total / quantity`, sem arredondamento. */
+  allocated_unit_price: number;
+  /** Resultado completo do cálculo da peça (regras aplicadas, etc.), para rastreio. Formato livre da implementação. */
+  [key: string]: unknown;
+}
 
 /** Posição do `total` em relação à faixa de preço sugerido (limites inclusivos). */
 export type SuggestedRangeStatus = "BELOW" | "WITHIN" | "ABOVE";
@@ -414,6 +463,8 @@ export interface Product {
   member_product_ids?: string[];
   /** `false` quando o módulo só pode ser vendido como parte da composição da família. Default `true`. Permitido apenas quando `role="MODULE"`. */
   standalone_sellable?: boolean;
+  /** Peças do conjunto com quantidade. Obrigatório quando `role="BUNDLE"`; proibido nos demais papéis. Ver spec §4.12. */
+  bundle_items?: BundleItem[];
   /** Instruções de como montar/instalar fisicamente o produto. */
   installation_manual?: ContentField;
   /** Para que serve o produto — propósito e casos de uso. */

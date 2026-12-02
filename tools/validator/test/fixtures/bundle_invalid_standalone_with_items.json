@@ -1,0 +1,10 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_test",
+  "product": {
+    "id": "prod_standalone_com_itens",
+    "base_price": 100,
+    "options": [],
+    "bundle_items": [{ "id": "cadeira", "product_id": "prod_cadeira", "quantity": 4 }]
+  }
+}

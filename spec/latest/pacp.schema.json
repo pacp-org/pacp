@@ -259,9 +259,15 @@
         },
         "role": {
           "type": "string",
-          "enum": ["STANDALONE", "FAMILY", "MODULE"],
+          "enum": ["STANDALONE", "FAMILY", "MODULE", "BUNDLE"],
           "default": "STANDALONE",
-          "description": "Papel do produto na hierarquia. STANDALONE (default, retrocompatível) é vendido independentemente. FAMILY é agrupador conceitual sem SKU/preço próprios (ex.: linha de sofá modular). MODULE é componente vendável vinculado a uma FAMILY. Ver spec §4.9."
+          "description": "Papel do produto na hierarquia. STANDALONE (default, retrocompatível) é vendido independentemente. FAMILY é agrupador conceitual sem SKU/preço próprios (ex.: linha de sofá modular). MODULE é componente vendável vinculado a uma FAMILY. BUNDLE é conjunto fechado de outros produtos do catálogo, com quantidade por peça (ver §4.12). Ver spec §4.9."
+        },
+        "bundle_items": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/bundle_item" },
+          "description": "Peças do conjunto, com quantidade por unidade do conjunto. Obrigatório quando role=BUNDLE; proibido nos demais papéis. Ver spec §4.12."
         },
         "family_product_id": {
           "type": "string",
@@ -313,7 +319,32 @@
           "if": { "properties": { "role": { "const": "MODULE" } }, "required": ["role"] },
           "then": {
             "required": ["family_product_id"],
-            "not": { "required": ["member_product_ids"] }
+            "not": {
+              "anyOf": [
+                { "required": ["member_product_ids"] },
+                { "required": ["bundle_items"] }
+              ]
+            }
+          }
+        },
+        {
+          "if": { "properties": { "role": { "const": "BUNDLE" } }, "required": ["role"] },
+          "then": {
+            "required": ["bundle_items"],
+            "properties": {
+              "options": { "maxItems": 0 },
+              "attributes": { "maxItems": 0 }
+            },
+            "not": {
+              "anyOf": [
+                { "required": ["family_product_id"] },
+                { "required": ["member_product_ids"] },
+                { "required": ["standalone_sellable"] },
+                { "required": ["supplied_materials"] },
+                { "required": ["sales_unit"] },
+                { "required": ["lot_policy"] }
+              ]
+            }
           }
         },
         {
@@ -323,7 +354,8 @@
               "anyOf": [
                 { "required": ["family_product_id"] },
                 { "required": ["base_price"] },
-                { "required": ["standalone_sellable"] }
+                { "required": ["standalone_sellable"] },
+                { "required": ["bundle_items"] }
               ]
             }
           }
@@ -340,12 +372,44 @@
               "anyOf": [
                 { "required": ["family_product_id"] },
                 { "required": ["member_product_ids"] },
-                { "required": ["standalone_sellable"] }
+                { "required": ["standalone_sellable"] },
+                { "required": ["bundle_items"] }
               ]
             }
           }
         }
       ]
+    },
+
+    "bundle_item": {
+      "type": "object",
+      "required": ["id", "product_id", "quantity"],
+      "additionalProperties": false,
+      "patternProperties": { "^x-": true },
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "ID estável do item, único dentro do conjunto. Endereça as escolhas abertas (item_selections) e as linhas desdobradas."
+        },
+        "product_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "product.id da peça (role STANDALONE ou MODULE) no mesmo catalog document."
+        },
+        "quantity": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Unidades da peça por unidade do conjunto."
+        },
+        "option_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1 },
+          "description": "Opções da peça fixadas pelo conjunto. Atributos sem opção fixada ficam abertos para escolha no orçamento."
+        },
+        "label": { "type": "string" }
+      }
     },
 
     "lot_policy": {

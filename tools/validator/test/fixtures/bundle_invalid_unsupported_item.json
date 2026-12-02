@@ -1,0 +1,10 @@
+{
+  "document_type": "CATALOG",
+  "catalog": { "id": "cat_bundle_test" },
+  "rulesets": [{ "id": "rs_base", "target": "BASE", "rules": [] }],
+  "product_refs": [
+    { "id": "prod_bundle_piece_sales_unit", "path": "products/prod_bundle_piece_sales_unit.json" },
+    { "id": "prod_bundle_sales_unit_item", "path": "products/prod_bundle_sales_unit_item.json" }
+  ],
+  "context": { "requested_quantity": 18, "requested_unit": "m2" }
+}

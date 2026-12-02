@@ -1,0 +1,12 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_test",
+  "product": {
+    "id": "prod_bundle_conflicting_options",
+    "role": "BUNDLE",
+    "options": [],
+    "bundle_items": [
+      { "id": "cadeira", "product_id": "prod_bundle_piece_chair", "quantity": 4, "option_ids": ["opt_bundle_chair_cor_preta", "opt_bundle_chair_cor_branca"] }
+    ]
+  }
+}

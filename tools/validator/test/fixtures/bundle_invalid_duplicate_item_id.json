@@ -1,0 +1,13 @@
+{
+  "document_type": "PRODUCT",
+  "catalog_id": "cat_bundle_test",
+  "product": {
+    "id": "prod_bundle_dup_item_id",
+    "role": "BUNDLE",
+    "options": [],
+    "bundle_items": [
+      { "id": "poltrona", "product_id": "prod_poltrona_azul", "quantity": 1 },
+      { "id": "poltrona", "product_id": "prod_poltrona_vermelha", "quantity": 1 }
+    ]
+  }
+}
